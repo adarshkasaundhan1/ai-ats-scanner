@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI ATS Scanner | Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HTML to PDF Library -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        #score-progress { transition: width 1.2s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.5s ease; }
+        
+        .toast-enter { animation: slideIn 0.3s ease-out forwards; }
+        .toast-exit { animation: slideOut 0.3s ease-in forwards; }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes slideOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+        
+        /* Laser Scanner Animation */
+        @keyframes scan {
+            0% { top: 0%; opacity: 0; }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { top: 100%; opacity: 0; }
+        }
+        .animate-scan { animation: scan 2s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+        
+        .fade-transition { transition: opacity 0.3s ease-in-out; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-800 selection:bg-blue-200">
+
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-3 pointer-events-none"></div>
+
+    <div class="max-w-4xl mx-auto py-12 px-4 sm:px-6 lg:px-8">
+        
+        <div class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold tracking-tight text-slate-900 sm:text-5xl mb-3">AI Resume Scanner</h1>
+            <p class="text-lg text-slate-500 max-w-2xl mx-auto">Enterprise-grade semantic matching to optimize your application.</p>
+        </div>
+
+        <!-- Main Form -->
+        <div id="input-section" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-8 fade-transition opacity-100">
+            <form id="ats-form" class="p-6 sm:p-8 space-y-6">
+                
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Target Job Description</label>
+                    <textarea id="job-desc" rows="5" required
+                        class="w-full border border-slate-300 rounded-xl p-4 text-slate-700 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition shadow-sm resize-none" 
+                        placeholder="Paste the full job posting requirements here..."></textarea>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-2">Candidate Resume (PDF)</label>
+                    
+                    <!-- Drag and Drop Zone -->
+                    <div id="dropzone" class="relative group flex flex-col items-center justify-center w-full h-40 border-2 border-slate-300 border-dashed rounded-xl cursor-pointer bg-slate-50 hover:bg-blue-50 hover:border-blue-400 transition-colors">
+                        <div class="flex flex-col items-center justify-center pt-5 pb-6 pointer-events-none">
+                            <svg class="w-10 h-10 mb-3 text-slate-400 group-hover:text-blue-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                            <p class="mb-2 text-sm text-slate-500"><span class="font-semibold text-blue-600">Click to upload</span> or drag and drop</p>
+                            <p class="text-xs text-slate-400">PDF up to 5MB</p>
+                        </div>
+                        <input type="file" id="resume-file" accept="application/pdf" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                    </div>
+                    
+                    <!-- Full PDF Preview Display -->
+                    <div id="file-display" class="hidden flex-col mt-4 border border-slate-200 rounded-xl overflow-hidden bg-slate-50 shadow-sm relative">
+                        
+                        <!-- Top File Info Bar -->
+                        <div class="flex items-center justify-between p-3 bg-white border-b border-slate-200 relative z-30 shadow-sm">
+                            <div class="flex items-center text-slate-700 overflow-hidden">
+                                <svg class="w-5 h-5 mr-2 flex-shrink-0 text-rose-500" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4 4a2 2 0 012-2h4.586A2 2 0 0112 2.586L15.414 6A2 2 0 0116 7.414V16a2 2 0 01-2 2H6a2 2 0 01-2-2V4z" clip-rule="evenodd"></path></svg>
+                                <span id="file-name" class="text-sm font-semibold truncate"></span>
+                            </div>
+                            <button type="button" id="remove-file-btn" class="text-slate-400 hover:text-rose-600 focus:outline-none transition-colors">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+
+                        <!-- Embedded PDF & Scanner Area -->
+                        <div class="relative w-full h-[500px] bg-slate-100 overflow-hidden">
+                            <!-- Glowing Laser Line -->
+                            <div id="scan-laser" class="hidden absolute left-0 w-full h-1.5 bg-blue-500 shadow-[0_0_15px_4px_rgba(59,130,246,0.6)] z-20 pointer-events-none"></div>
+                            <!-- Dimming Overlay (Active during scan) -->
+                            <div id="scan-overlay" class="hidden absolute inset-0 bg-slate-900/10 z-10 pointer-events-none transition-opacity duration-300 backdrop-blur-[1px]"></div>
+                            <!-- The Actual PDF Iframe -->
+                            <iframe id="pdf-preview" class="w-full h-full relative z-0 border-none" src=""></iframe>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" id="submit-btn" 
+                    class="w-full flex justify-center items-center py-3.5 px-4 border border-transparent rounded-xl shadow-md text-base font-bold text-white bg-slate-900 hover:bg-slate-800 active:scale-95 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-900 transition-all duration-200 ease-out">
+                    Analyze
+                </button>
+            </form>
+        </div>
+
+        <!-- Results Section -->
+        <div id="results-section" class="hidden fade-transition opacity-0 space-y-6">
+            
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-2xl font-bold text-slate-900">Analysis Report</h2>
+                <button id="reset-btn" class="text-sm font-medium text-blue-600 hover:text-blue-800 flex items-center transition-colors">
+                    <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    Scan Another Resume
+                </button>
+            </div>
+
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <div class="flex justify-between items-end mb-4">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">ATS Match Score</h3>
+                        <p class="text-sm text-slate-500 mt-1">Based on semantic cosine similarity.</p>
+                    </div>
+                    <div class="text-5xl font-black" id="score-text">0%</div>
+                </div>
+                <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden shadow-inner">
+                    <div id="score-progress" class="h-3 rounded-full w-0 bg-slate-200"></div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col">
+                    <h3 class="text-md font-bold text-slate-900 mb-4 flex items-center">
+                        <span class="bg-amber-100 text-amber-600 p-1.5 rounded-lg mr-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                        </span>
+                        Missing Keywords
+                    </h3>
+                    <div id="keywords-container" class="flex flex-wrap gap-2 flex-grow"></div>
+                </div>
+
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col">
+                    <h3 class="text-md font-bold text-slate-900 mb-4 flex items-center">
+                        <span class="bg-emerald-100 text-emerald-600 p-1.5 rounded-lg mr-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+                        </span>
+                        Action Plan
+                    </h3>
+                    <p id="plan-display" class="text-slate-700 text-sm leading-relaxed flex-grow"></p>
+                </div>
+                
+                <!-- Magic AI Rewriter -->
+                <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 md:col-span-2">
+                    <h3 class="text-md font-bold text-slate-900 mb-2 flex items-center">
+                        <span class="bg-indigo-100 text-indigo-600 p-1.5 rounded-lg mr-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+                        </span>
+                        Magic AI Rewriter
+                    </h3>
+                    <p class="text-sm text-slate-500 mb-4">Paste a weak bullet point from your resume. The AI will weave your missing keywords into 3 powerful new variations.</p>
+                    
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <input type="text" id="weak-bullet" placeholder="e.g., Developed a web app using Python..." class="flex-grow border border-slate-300 rounded-xl p-3 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition-shadow">
+                        <button type="button" id="rewrite-btn" class="bg-indigo-600 hover:bg-indigo-700 active:scale-95 text-white font-bold py-3 px-6 rounded-xl transition-all duration-200 shadow-sm focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 flex items-center justify-center min-w-[120px]">
+                            Rewrite
+                        </button>
+                    </div>
+                    
+                    <!-- Rewritten Results Container -->
+                    <div id="rewrite-results" class="hidden mt-5 space-y-3"></div>
+                </div>
+
+                <!-- Generate 100% Match Resume -->
+                <div class="bg-gradient-to-br from-blue-600 to-indigo-700 p-6 rounded-2xl shadow-md border border-indigo-400 md:col-span-2 flex flex-col sm:flex-row justify-between items-center text-white">
+                    <div class="mb-4 sm:mb-0">
+                        <h3 class="text-lg font-bold flex items-center mb-1">
+                            <svg class="w-5 h-5 mr-2 text-blue-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                            Generate 100% Match Resume
+                        </h3>
+                        <p class="text-sm text-blue-100 max-w-lg">Instantly generate a downloadable, single-column PDF resume completely rewritten to organically integrate your missing ATS keywords.</p>
+                    </div>
+                    <button type="button" id="generate-pdf-btn" class="bg-white text-indigo-700 hover:bg-slate-50 font-bold py-3 px-6 rounded-xl transition-all duration-200 active:scale-95 shadow-sm whitespace-nowrap flex items-center justify-center min-w-[180px]">
+                        ✨ Generate PDF
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global state for keywords
+        let currentMissingKeywords = [];
+
+        function showToast(message, type = 'error') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const bgColor = type === 'error' ? 'bg-red-50 border-red-200 text-red-800' : 'bg-green-50 border-green-200 text-green-800';
+            const icon = type === 'error' 
+                ? `<svg class="w-5 h-5 text-red-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>`
+                : `<svg class="w-5 h-5 text-green-500 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>`;
+
+            toast.className = `toast-enter pointer-events-auto flex items-center p-4 rounded-xl border shadow-lg ${bgColor} max-w-sm`;
+            toast.innerHTML = `${icon} <p class="text-sm font-semibold">${message}</p>`;
+            
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.replace('toast-enter', 'toast-exit');
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        const fileInput = document.getElementById('resume-file');
+        const dropzone = document.getElementById('dropzone');
+        const fileDisplay = document.getElementById('file-display');
+        const fileNameSpan = document.getElementById('file-name');
+        const removeFileBtn = document.getElementById('remove-file-btn');
+        const scanLaser = document.getElementById('scan-laser');
+        const scanOverlay = document.getElementById('scan-overlay');
+        const pdfPreview = document.getElementById('pdf-preview');
+        
+        let currentPdfUrl = null;
+
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            if (file.size > 5 * 1024 * 1024) {
+                showToast("File exceeds 5MB limit. Please compress it.", "error");
+                fileInput.value = ''; 
+                return;
+            }
+
+            if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
+            currentPdfUrl = URL.createObjectURL(file);
+            pdfPreview.src = currentPdfUrl + "#toolbar=0&navpanes=0&scrollbar=0";
+
+            fileNameSpan.textContent = file.name;
+            dropzone.classList.add('hidden');
+            fileDisplay.classList.remove('hidden');
+            fileDisplay.classList.add('flex');
+        });
+
+        removeFileBtn.addEventListener('click', () => {
+            fileInput.value = '';
+            pdfPreview.src = '';
+            if (currentPdfUrl) URL.revokeObjectURL(currentPdfUrl);
+            
+            dropzone.classList.remove('hidden');
+            fileDisplay.classList.add('hidden');
+            fileDisplay.classList.remove('flex');
+        });
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            document.getElementById('ats-form').reset();
+            removeFileBtn.click();
+            
+            document.getElementById('weak-bullet').value = '';
+            document.getElementById('rewrite-results').classList.add('hidden');
+            currentMissingKeywords = [];
+            
+            const resultsSection = document.getElementById('results-section');
+            resultsSection.classList.replace('opacity-100', 'opacity-0');
+            
+            setTimeout(() => {
+                resultsSection.classList.add('hidden');
+                document.getElementById('score-progress').style.width = '0%';
+                
+                const inputSection = document.getElementById('input-section');
+                inputSection.classList.remove('hidden');
+                setTimeout(() => inputSection.classList.replace('opacity-0', 'opacity-100'), 50);
+            }, 300);
+            
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        document.getElementById('ats-form').addEventListener('submit', async (e) => {
+            e.preventDefault(); 
+            
+            const btn = document.getElementById('submit-btn');
+            const inputSection = document.getElementById('input-section');
+            const resultsSection = document.getElementById('results-section');
+            
+            const jobDesc = document.getElementById('job-desc').value;
+            const resumeFile = fileInput.files[0];
+
+            if (!resumeFile) {
+                showToast("Please select a PDF file.", "error");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('job_description', jobDesc);
+            formData.append('file', resumeFile);
+
+            btn.innerHTML = `<svg class="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Scanning...`;
+            btn.classList.add('opacity-90', 'cursor-wait', 'scale-[0.98]');
+            btn.disabled = true;
+            
+            scanOverlay.classList.remove('hidden');
+            scanLaser.classList.remove('hidden');
+            scanLaser.classList.add('animate-scan');
+
+            try {
+                const response = await fetch('http://127.0.0.1:8000/analyze-resume', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    if (response.status === 429 || response.status === 503) {
+                        throw new Error("API limits reached. Please try again later.");
+                    }
+                    throw new Error("Server error occurred.");
+                }
+                
+                const data = await response.json();
+
+                const score = parseFloat(data.match_score);
+                const scoreText = document.getElementById('score-text');
+                const scoreBar = document.getElementById('score-progress');
+                
+                scoreText.innerText = `${score}%`;
+                scoreText.className = 'text-5xl font-black ';
+                scoreBar.className = 'h-3 rounded-full w-0 ';
+                
+                if (score >= 75) {
+                    scoreText.classList.add('text-emerald-600');
+                    scoreBar.classList.add('bg-emerald-500');
+                } else if (score >= 50) {
+                    scoreText.classList.add('text-amber-500');
+                    scoreBar.classList.add('bg-amber-400');
+                } else {
+                    scoreText.classList.add('text-rose-500');
+                    scoreBar.classList.add('bg-rose-500');
+                }
+
+                currentMissingKeywords = data.missing_keywords || [];
+                const keywordsContainer = document.getElementById('keywords-container');
+                keywordsContainer.innerHTML = ''; 
+                if (currentMissingKeywords.length > 0) {
+                    currentMissingKeywords.forEach(keyword => {
+                        const span = document.createElement('span');
+                        span.className = 'px-3 py-1.5 bg-slate-50 text-slate-700 text-xs font-bold rounded-md border border-slate-200 shadow-sm';
+                        span.innerText = keyword;
+                        keywordsContainer.appendChild(span);
+                    });
+                } else {
+                    keywordsContainer.innerHTML = '<p class="text-sm text-slate-500">Perfect match! No missing keywords.</p>';
+                }
+
+                document.getElementById('plan-display').innerText = data.improvement_plan;
+
+                showToast("Analysis complete!", "success");
+                
+                inputSection.classList.replace('opacity-100', 'opacity-0');
+                setTimeout(() => {
+                    inputSection.classList.add('hidden');
+                    resultsSection.classList.remove('hidden');
+                    
+                    setTimeout(() => {
+                        resultsSection.classList.replace('opacity-0', 'opacity-100');
+                        scoreBar.style.width = `${score}%`;
+                    }, 50);
+                }, 300);
+
+            } catch (error) {
+                showToast(error.message, "error");
+            } finally {
+                btn.innerHTML = "Analyze";
+                btn.classList.remove('opacity-90', 'cursor-wait', 'scale-[0.98]');
+                btn.disabled = false;
+                
+                scanOverlay.classList.add('hidden');
+                scanLaser.classList.add('hidden');
+                scanLaser.classList.remove('animate-scan');
+            }
+        });
+
+        // Magic AI Rewriter Event Listener
+        document.getElementById('rewrite-btn').addEventListener('click', async () => {
+            const bulletInput = document.getElementById('weak-bullet').value.trim();
+            if (!bulletInput) {
+                showToast("Please enter a bullet point first.", "error");
+                return;
+            }
+
+            const btn = document.getElementById('rewrite-btn');
+            btn.innerHTML = `<svg class="animate-spin h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+            btn.classList.add('cursor-wait');
+            btn.disabled = true;
+
+            try {
+                const response = await fetch('http://127.0.0.1:8000/rewrite-bullet', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        bullet_point: bulletInput,
+                        missing_keywords: currentMissingKeywords
+                    })
+                });
+
+                if (!response.ok) throw new Error("Failed to generate rewrites.");
+                
+                const data = await response.json();
+                const resultsContainer = document.getElementById('rewrite-results');
+                resultsContainer.innerHTML = '';
+                
+                data.rewritten_bullets.forEach(newBullet => {
+                    const div = document.createElement('div');
+                    div.className = 'p-4 bg-indigo-50 border border-indigo-100 rounded-xl text-sm text-indigo-900 flex items-start gap-3 shadow-sm';
+                    div.innerHTML = `<svg class="w-5 h-5 mt-0.5 text-indigo-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> <span class="leading-relaxed">${newBullet}</span>`;
+                    resultsContainer.appendChild(div);
+                });
+                
+                resultsContainer.classList.remove('hidden');
+
+            } catch (error) {
+                showToast(error.message, "error");
+            } finally {
+                btn.innerHTML = "Rewrite";
+                btn.classList.remove('cursor-wait');
+                btn.disabled = false;
+            }
+        });
+
+        // Generate Full Resume PDF
+        document.getElementById('generate-pdf-btn').addEventListener('click', async () => {
+            const jobDesc = document.getElementById('job-desc').value;
+            const resumeFile = fileInput.files[0];
+
+            if (!resumeFile || !jobDesc) {
+                showToast("Missing resume or job description.", "error");
+                return;
+            }
+
+            const btn = document.getElementById('generate-pdf-btn');
+            const originalText = btn.innerHTML;
+            
+            btn.innerHTML = `<svg class="animate-spin h-5 w-5 mr-2 text-indigo-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Generating HTML...`;
+            btn.classList.add('cursor-wait', 'opacity-90');
+            btn.disabled = true;
+
+            const formData = new FormData();
+            formData.append('job_description', jobDesc);
+            formData.append('file', resumeFile);
+
+            try {
+                // 1. Fetch the AI-generated HTML
+                const response = await fetch('http://127.0.0.1:8000/generate-resume', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) throw new Error("Failed to generate optimized resume.");
+                
+                const data = await response.json();
+                
+// 2. Wrap the AI HTML in an ultra-compact fluid container
+                const resumeContent = `
+                    <div style="background: #fff; color: #000; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.4;">
+                        <style>
+                            h1 { font-size: 16pt; text-align: center; margin-bottom: 2px; text-transform: uppercase; font-weight: bold; }
+                            h2 { font-size: 10.5pt; text-transform: uppercase; border-bottom: 1px solid #000; margin-top: 6px; margin-bottom: 4px; padding-bottom: 1px; font-weight: bold; }
+                            h3 { font-size: 9.5pt; margin-top: 4px; margin-bottom: 1px; font-weight: bold; }
+                            p { margin: 2px 0; }
+                            ul { padding-left: 15px; margin-top: 2px; margin-bottom: 4px; }
+                            li { margin-bottom: 2px; text-align: left; }
+                            strong { font-weight: bold; }
+                        </style>
+                        ${data.optimized_html}
+                    </div>
+                `;
+
+                btn.innerHTML = `<svg class="animate-spin h-5 w-5 mr-2 text-indigo-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Building PDF...`;
+
+               // 3. Configure html2pdf with explicit scroll coordinates to prevent top-spacing bugs
+                const opt = {
+                    margin:       [0.25, 0.3, 0.5, 0.3], 
+                    filename:     'Optimized_ATS_Resume.pdf',
+                    image:        { type: 'jpeg', quality: 1 },
+                    html2canvas:  { 
+                        scale: 2, 
+                        useCORS: true, 
+                        logging: false, 
+                        scrollY: 0,    // Forces the capture to start at the absolute top
+                        windowY: 0     // Prevents window scrolling offsets from shifting the content
+                    },
+                    jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' },
+                    pagebreak:    { mode: ['css', 'legacy'] }
+                };
+                
+                await html2pdf().set(opt).from(resumeContent).save();
+                
+                showToast("Your 100% Match Resume has been downloaded!", "success");
+
+            } catch (error) {
+                showToast(error.message, "error");
+            } finally {
+                btn.innerHTML = originalText;
+                btn.classList.remove('cursor-wait', 'opacity-90');
+                btn.disabled = false;
+            } 
+        });
+    </script>
+</body>
+</html>
