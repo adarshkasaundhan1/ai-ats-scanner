@@ -1,6 +1,7 @@
 import hashlib
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from dotenv import load_dotenv
 
@@ -8,7 +9,6 @@ from dotenv import load_dotenv
 from schemas import ATSAnalysisResponse, RewriteRequest, RewriteResponse
 from services.pdf_parser import extract_text_from_pdf
 from services.matcher import calculate_match_score
-# --- UPDATED: Added generate_optimized_resume to imports ---
 from services.llm_analyzer import analyze_skill_gap, rewrite_resume_bullet, generate_optimized_resume
 
 # Database Imports
@@ -28,7 +28,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Allows your local HTML file to access the API
+    allow_origins=["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -43,6 +43,10 @@ def get_cache_key(resume_text: str, job_description: str) -> str:
     return hashlib.sha256(combined_string.encode('utf-8')).hexdigest()
 
 @app.get("/")
+async def serve_frontend():
+    return FileResponse("frontend/index.html")
+
+@app.get("/health")
 def health_check():
     return {"status": "ok", "message": "ATS Scanner API is running with Supabase"}
 
@@ -50,7 +54,7 @@ def health_check():
 async def analyze_resume(
     job_description: str = Form(..., description="Paste the full job description text here"),
     file: UploadFile = File(..., description="Upload resume in PDF format"),
-    db: Session = Depends(get_db)  # Database session injected here
+    db: Session = Depends(get_db)
 ):
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Invalid file type. Please upload a PDF.")
@@ -87,7 +91,7 @@ async def analyze_resume(
         # Save the result to Supabase
         db_record = ScanRecord(
             match_score=score,
-            job_description=job_description[:1000], # Store up to 1000 chars to save space
+            job_description=job_description[:1000],
             missing_keywords=", ".join(gap_analysis.missing_keywords),
             improvement_plan=gap_analysis.improvement_plan
         )
@@ -101,7 +105,7 @@ async def analyze_resume(
         return final_response
         
     except Exception as e:
-        db.rollback() # Roll back DB transaction if something fails
+        db.rollback()
         raise HTTPException(status_code=500, detail=f"Processing error: {str(e)}")
 
 @app.post("/rewrite-bullet", response_model=RewriteResponse)
@@ -111,7 +115,6 @@ async def api_rewrite_bullet(request: RewriteRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Rewrite processing error: {str(e)}")
 
-# --- NEW: Generate Optimized Resume Endpoint ---
 @app.post("/generate-resume")
 async def api_generate_resume(
     job_description: str = Form(...),

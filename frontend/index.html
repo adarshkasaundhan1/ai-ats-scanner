@@ -294,7 +294,7 @@
             scanLaser.classList.add('animate-scan');
 
             try {
-                const response = await fetch('http://127.0.0.1:8000/analyze-resume', {
+                const response = await fetch('/analyze-resume', {
                     method: 'POST',
                     body: formData
                 });
@@ -383,7 +383,7 @@
             btn.disabled = true;
 
             try {
-                const response = await fetch('http://127.0.0.1:8000/rewrite-bullet', {
+                const response = await fetch('/rewrite-bullet', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -439,7 +439,7 @@
 
             try {
                 // 1. Fetch the AI-generated HTML
-                const response = await fetch('http://127.0.0.1:8000/generate-resume', {
+                const response = await fetch('/generate-resume', {
                     method: 'POST',
                     body: formData
                 });
@@ -448,7 +448,7 @@
                 
                 const data = await response.json();
                 
-// 2. Wrap the AI HTML in an ultra-compact fluid container
+                // 2. Wrap the AI HTML in an ultra-compact fluid container
                 const resumeContent = `
                     <div style="background: #fff; color: #000; font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; font-size: 10pt; line-height: 1.4;">
                         <style>
@@ -466,7 +466,7 @@
 
                 btn.innerHTML = `<svg class="animate-spin h-5 w-5 mr-2 text-indigo-700" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Building PDF...`;
 
-               // 3. Configure html2pdf with explicit scroll coordinates to prevent top-spacing bugs
+                // 3. Configure html2pdf with explicit scroll coordinates to prevent top-spacing bugs
                 const opt = {
                     margin:       [0.25, 0.3, 0.5, 0.3], 
                     filename:     'Optimized_ATS_Resume.pdf',
@@ -475,8 +475,8 @@
                         scale: 2, 
                         useCORS: true, 
                         logging: false, 
-                        scrollY: 0,    // Forces the capture to start at the absolute top
-                        windowY: 0     // Prevents window scrolling offsets from shifting the content
+                        scrollY: 0,
+                        windowY: 0
                     },
                     jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' },
                     pagebreak:    { mode: ['css', 'legacy'] }
